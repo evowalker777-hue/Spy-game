@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Игра в шпиона</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0d0a14;
+      color: #ffffff;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+    #app {
+      width: 100%;
+      max-width: 440px;
+      min-height: 100vh;
+      background: linear-gradient(180deg, #1e1136 0%, #140d24 45%, #0d0a14 100%);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      padding: 16px 16px 28px 16px;
+    }
+    .card-panel {
+      background: #1c1629;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+    }
+    .btn-accent {
+      background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+      color: #fff;
+      font-weight: 700;
+      border-radius: 16px;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    .btn-accent:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .btn-accent:disabled {
+      opacity: 0.45;
+      background: #35294a;
+      color: rgba(255,255,255,0.6);
+    }
+    .btn-option {
+      background: #272036;
+      color: #e5e7eb;
+      border-radius: 14px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      transition: all 0.15s ease;
+    }
+    .btn-option.active {
+      background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+      color: #fff;
+      border-color: rgba(167, 139, 250, 0.5);
+      box-shadow: 0 4px 16px rgba(124, 58, 237, 0.35);
+    }
+    .btn-option:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+    /* Toggle Switch */
+    .toggle-track {
+      width: 50px;
+      height: 28px;
+      background: #373046;
+      border-radius: 999px;
+      position: relative;
+      transition: background 0.2s ease;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .toggle-track.on {
+      background: #8b5cf6;
+    }
+    .toggle-thumb {
+      width: 22px;
+      height: 22px;
+      background: #ffffff;
+      border-radius: 50%;
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      transition: transform 0.2s ease;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .toggle-track.on .toggle-thumb {
+      transform: translateX(22px);
+    }
+    .toggle-track.disabled {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+    /* Spy Card Cover Pattern */
+    .spy-card-cover {
+      background: repeating-linear-gradient(
+        -45deg,
+        #221d2f,
+        #221d2f 10px,
+        #2b253b 10px,
+        #2b253b 20px
+      );
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 24px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.45);
+    }
+    .spy-card-revealed-normal {
+      background: #142b29;
+      border: 1.5px solid #10b981;
+      border-radius: 24px;
+      box-shadow: 0 18px 40px rgba(16, 185, 129, 0.2);
+    }
+    .spy-card-revealed-spy {
+      background: linear-gradient(180deg, #3b121e 0%, #240c14 100%);
+      border: 1.5px solid #f43f5e;
+      border-radius: 24px;
+      box-shadow: 0 18px 40px rgba(244, 63, 94, 0.25);
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.35); border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- Кастомное модальное окно вместо alert/confirm -->
+  <div id="modal-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="card-panel w-full max-w-[360px] p-5 text-center fade-in">
+      <div id="modal-title" class="text-lg font-bold mb-2">Сообщение</div>
+      <div id="modal-text" class="text-sm text-gray-300 mb-5"></div>
+      <div id="modal-buttons" class="flex gap-2"></div>
+    </div>
+  </div>
+
+  <script>
+    // ====== УТИЛИТЫ И SVG-ОБЛОЖКИ ======
+    const STORAGE_KEY = 'spy_game_data_v1';
+
+    function makeEmojiCover(emoji, bg1 = '#3b2468', bg2 = '#1b1133') {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${bg1}"/>
+            <stop offset="100%" stop-color="${bg2}"/>
+          </linearGradient>
+        </defs>
+        <rect width="320" height="240" rx="20" fill="url(#g)"/>
+        <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="96">${emoji}</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+    }
+
+    const DEFAULT_PACKS = [
+      {
+        id: 'base',
+        name: 'База',
+        isDefault: true,
+        cover: makeEmojiCover('🐼', '#2a4a3a', '#162820'),
+        cards: [
+          { word: 'Халк', hint: 'Зелёный и очень сильный', image: makeEmojiCover('💪', '#1e4d2b', '#0d2614') },
+          { word: 'Пицца', hint: 'Итальянская и круглая', image: makeEmojiCover('🍕', '#7c2d12', '#431407') },
+          { word: 'Космонавт', hint: 'Невесомость и скафандр', image: makeEmojiCover('🧑‍🚀', '#1e3a8a', '#0f172a') },
+          { word: 'Пират', hint: 'Корабль и сундук', image: makeEmojiCover('🏴‍☠️', '#374151', '#111827') },
+          { word: 'Аэропорт', hint: 'Паспорт и чемодан', image: makeEmojiCover('✈️', '#0369a1', '#0c4a6e') },
+          { word: 'Динозавр', hint: 'Вымер много лет назад', image: makeEmojiCover('🦖', '#14532d', '#052e16') },
+          { word: 'Гитара', hint: 'Струны и музыка', image: makeEmojiCover('🎸', '#78350f', '#451a03') },
+          { word: 'Маяк', hint: 'Светит в тумане у берега', image: makeEmojiCover('🗼', '#1e293b', '#0f172a') },
+          { word: 'Снеговик', hint: 'Морковка вместо носа', image: makeEmojiCover('⛄', '#075985', '#0c4a6e') },
+          { word: 'Вампир', hint: 'Боится солнца и чеснока', image: makeEmojiCover('🧛', '#4c1d95', '#1e1b4b') }
+        ]
+      }
+    ];
+
+    const DEFAULT_SETTINGS = {
+      packId: 'base',
+      playersCount: 5,
+      discussionMin: 5, // 3, 5, 7, 0 (∞)
+      turnTimerSec: 0,  // 0 (∞), 15, 30, 45, 60
+      roundsCount: 1,   // 1..10
+      spiesCount: 1,    // 1 or 2
+      spyHint: false,
+      forbidGuess: false,
+      spyUnaware: false
+    };
+
+    // ====== СОСТОЯНИЕ ПРИЛОЖЕНИЯ ======
+    let state = {
+      screen: 'settings', // settings | packs | pack-editor | handoff | card | discussion | voting | reveal
+      packs: [],
+      settings: { ...DEFAULT_SETTINGS },
+      editingPack: null, // черновик редактируемого пака
+      game: null,        // активная партия
+      timers: {
+        discussionInterval: null,
+        turnInterval: null
+      }
+    };
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.packs = Array.isArray(parsed.packs) && parsed.packs.length ? parsed.packs : [...DEFAULT_PACKS];
+          state.settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
+        } else {
+          state.packs = JSON.parse(JSON.stringify(DEFAULT_PACKS));
+          state.settings = { ...DEFAULT_SETTINGS };
+        }
+      } catch (e) {
+        state.packs = JSON.parse(JSON.stringify(DEFAULT_PACKS));
+        state.settings = { ...DEFAULT_SETTINGS };
+      }
+      if (!state.packs.some(p => p.id === state.settings.packId)) {
+        state.settings.packId = state.packs[0].id;
+      }
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          packs: state.packs,
+          settings: state.settings
+        }));
+      } catch (e) {
+        showModal('Память переполнена', 'Не удалось сохранить изменения в браузере. Попробуйте удалить лишние картинки или категории.');
+      }
+    }
+
+    // Сжатие изображений через Canvas перед сохранением в localStorage
+    function compressImageFile(file, maxSize = 600, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Ошибка чтения файла'));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Ошибка загрузки изображения'));
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > height && width > maxSize) {
+              height = Math.round((height * maxSize) / width);
+              width = maxSize;
+            } else if (height >= width && height > maxSize) {
+              width = Math.round((width * maxSize) / height);
+              height = maxSize;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Модальные окна
+    function showModal(title, text, buttons = [{ label: 'Понятно', primary: true }]) {
+      const overlay = document.getElementById('modal-overlay');
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-text').textContent = text;
+      const btnWrap = document.getElementById('modal-buttons');
+      btnWrap.innerHTML = '';
+      buttons.forEach(b => {
+        const btn = document.createElement('button');
+        btn.className = b.primary
+          ? 'btn-accent flex-1 py-3 text-sm'
+          : 'btn-option flex-1 py-3 text-sm';
+        btn.textContent = b.label;
+        btn.onclick = () => {
+          overlay.classList.add('hidden');
+          overlay.classList.remove('flex');
+          if (b.onClick) b.onClick();
+        };
+        btnWrap.appendChild(btn);
+      });
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+    }
+
+    function clearTimers() {
+      if (state.timers.discussionInterval) {
+        clearInterval(state.timers.discussionInterval);
+        state.timers.discussionInterval = null;
+      }
+      if (state.timers.turnInterval) {
+        clearInterval(state.timers.turnInterval);
+        state.timers.turnInterval = null;
+      }
+    }
+
+    function formatTime(sec) {
+      if (sec <= 0) return '00:00';
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function getCurrentPack() {
+      return state.packs.find(p => p.id === state.settings.packId) || state.packs[0];
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ====== ЛОГИКА ИГРЫ ======
+    function startNewGame() {
+      clearTimers();
+      const pack = getCurrentPack();
+      if (!pack || !pack.cards || pack.cards.length < 1) {
+        showModal('Пустой пак', 'Добавьте хотя бы одну карточку в выбранную категорию.');
+        return;
+      }
+      if (state.settings.spyUnaware && pack.cards.length < 2) {
+        showModal('Недостаточно карточек', 'Для режима «Шпион не знает» нужно минимум 2 карточки в категории.');
+        return;
+      }
+
+      const mainCardIndex = Math.floor(Math.random() * pack.cards.length);
+      const mainCard = pack.cards[mainCardIndex];
+
+      let spyCard = null;
+      if (state.settings.spyUnaware) {
+        let otherIndices = pack.cards.map((_, i) => i).filter(i => i !== mainCardIndex);
+        spyCard = pack.cards[otherIndices[Math.floor(Math.random() * otherIndices.length)]];
+      }
+
+      const count = state.settings.playersCount;
+      const spiesCount = count < 4 ? 1 : state.settings.spiesCount;
+
+      const indices = Array.from({ length: count }, (_, i) => i);
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+      const spyIndices = new Set(indices.slice(0, spiesCount));
+
+      const players = Array.from({ length: count }, (_, i) => ({
+        number: i + 1,
+        isSpy: spyIndices.has(i),
+        eliminated: false
+      }));
+
+      state.game = {
+        pack,
+        mainCard,
+        spyCard,
+        players,
+        currentPlayerIdx: 0,
+        hasPeeked: false,
+        isPeeking: false,
+        discussionLeft: state.settings.discussionMin > 0 ? state.settings.discussionMin * 60 : null,
+        discussionPaused: false,
+        turnLeft: state.settings.turnTimerSec > 0 ? state.settings.turnTimerSec : null,
+        currentRound: 1,
+        currentTurnPlayer: 1,
+        revealReason: ''
+      };
+
+      state.screen = 'handoff';
+      render();
+    }
+
+    function startDiscussionTimers() {
+      clearTimers();
+      if (!state.game) return;
+
+      if (state.game.discussionLeft !== null && !state.game.discussionPaused) {
+        state.timers.discussionInterval = setInterval(() => {
+          if (!state.game || state.screen !== 'discussion' || state.game.discussionPaused) return;
+          if (state.game.discussionLeft > 0) {
+            state.game.discussionLeft--;
+            const el = document.getElementById('discussion-timer-display');
+            if (el) el.textContent = formatTime(state.game.discussionLeft);
+          } else {
+            clearInterval(state.timers.discussionInterval);
+            state.timers.discussionInterval = null;
+          }
+        }, 1000);
+      }
+
+      if (state.game.turnLeft !== null) {
+        state.timers.turnInterval = setInterval(() => {
+          if (!state.game || state.screen !== 'discussion' || state.game.discussionPaused) return;
+          if (state.game.turnLeft > 0) {
+            state.game.turnLeft--;
+            const el = document.getElementById('turn-timer-display');
+            if (el) el.textContent = state.game.turnLeft + 'с';
+          }
+        }, 1000);
+      }
+    }
+
+    // ====== РЕНДЕР ЭКРАНОВ ======
+    function render() {
+      const app = document.getElementById('app');
+      switch (state.screen) {
+        case 'settings': app.innerHTML = renderSettings(); bindSettings(); break;
+        case 'packs': app.innerHTML = renderPacks(); bindPacks(); break;
+        case 'pack-editor': app.innerHTML = renderPackEditor(); bindPackEditor(); break;
+        case 'handoff': app.innerHTML = renderHandoff(); bindHandoff(); break;
+        case 'card': app.innerHTML = renderCardScreen(); bindCardScreen(); break;
+        case 'discussion': app.innerHTML = renderDiscussion(); bindDiscussion(); break;
+        case 'voting': app.innerHTML = renderVoting(); bindVoting(); break;
+        case 'reveal': app.innerHTML = renderReveal(); bindReveal(); break;
+      }
+    }
+
+    function renderProgressBar(total, currentIdx) {
+      let bars = '';
+      for (let i = 0; i < total; i++) {
+        const active = i <= currentIdx;
+        bars += `<div class="h-1.5 flex-1 rounded-full ${active ? 'bg-[#8b5cf6]' : 'bg-white/15'}"></div>`;
+      }
+      return `<div class="flex gap-1.5 w-full mb-8">${bars}</div>`;
+    }
+
+    // 1. ЭКРАН НАСТРОЕК
+    function renderSettings() {
+      const s = state.settings;
+      const pack = getCurrentPack();
+      const canTwoSpies = s.playersCount >= 4;
+
+      return `
+        <div class="flex flex-col gap-3.5 fade-in pb-4">
+          <div class="text-center mb-1">
+            <div class="text-xs uppercase tracking-widest text-purple-300/70 font-semibold">Мини-приложение</div>
+            <h1 class="text-xl font-extrabold tracking-tight">Кто шпион</h1>
+          </div>
+
+          <!-- ПАК -->
+          <div id="btn-open-packs" class="card-panel p-4 cursor-pointer active:scale-[0.99] transition" style="background: linear-gradient(135deg, #3c266c 0%, #261844 100%); border-color: rgba(167,139,250,0.28);">
+            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-200/80 mb-2.5">
+              <span>🃏</span><span>ПАК</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <img src="${pack.cover}" alt="${escapeHtml(pack.name)}" class="w-14 h-14 rounded-xl object-cover border border-white/10 flex-shrink-0">
+                <div class="min-w-0">
+                  <div class="text-lg font-extrabold truncate">${escapeHtml(pack.name)}</div>
+                  <div class="text-xs text-purple-200/70">${pack.cards.length} карточек</div>
+                </div>
+              </div>
+              <span class="text-purple-200 text-2xl pr-1">›</span>
+            </div>
+          </div>
+
+          <!-- ИГРОКОВ -->
+          <div class="card-panel p-4">
+            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-300/80 mb-3">
+              <span>👥</span><span>ИГРОКОВ</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2">
+              ${[3,4,5,6,7,8].map(n => `
+                <button data-players="${n}" class="btn-option py-3.5 text-lg ${s.playersCount === n ? 'active' : ''}">${n}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- ОБСУЖДЕНИЕ -->
+          <div class="card-panel p-4">
+            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-300/80 mb-3">
+              <span>⏱</span><span>ОБСУЖДЕНИЕ</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2">
+              ${[
+                { v: 3, label: '3 МИН' },
+                { v: 5, label: '5 МИН' },
+                { v: 7, label: '7 МИН' },
+                { v: 0, label: '∞' }
+              ].map(opt => `
+                <button data-disc="${opt.v}" class="btn-option py-3.5 text-sm ${opt.v === 0 ? 'text-xl' : ''} ${s.discussionMin === opt.v ? 'active' : ''}">${opt.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- ТАЙМЕР ХОДА + КРУГОВ АССОЦИАЦИЙ -->
+          <div class="card-panel p-4">
+            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-300/80 mb-3">
+              <span>⏱</span><span>ТАЙМЕР ХОДА</span>
+            </div>
+            <div class="grid grid-cols-5 gap-1.5 mb-4">
+              ${[
+                { v: 0, label: '∞' },
+                { v: 15, label: '15с' },
+                { v: 30, label: '30с' },
+                { v: 45, label: '45с' },
+                { v: 60, label: '60с' }
+              ].map(opt => `
+                <button data-turn="${opt.v}" class="btn-option py-2.5 text-sm ${opt.v === 0 ? 'text-lg' : ''} ${s.turnTimerSec === opt.v ? 'active' : ''}">${opt.label}</button>
+              `).join('')}
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-white/5">
+              <div>
+                <div class="text-sm font-semibold flex items-center gap-1.5"><span>🔁</span> Кругов ассоциаций</div>
+                <div class="text-xs text-gray-400">От 1 до 10</div>
+              </div>
+              <div class="flex items-center gap-3">
+                <button id="rounds-dec" class="btn-option w-10 h-10 text-xl flex items-center justify-center">−</button>
+                <span class="text-base font-bold w-5 text-center">${s.roundsCount}</span>
+                <button id="rounds-inc" class="btn-option w-10 h-10 text-xl flex items-center justify-center">+</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ШПИОНОВ -->
+          <div class="card-panel p-4">
+            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-purple-300/80 mb-3">
+              <span>🕵️</span><span>ШПИОНОВ</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-spies="1" class="btn-option py-3.5 text-lg ${s.spiesCount === 1 ? 'active' : ''}">1</button>
+              <button data-spies="2" ${!canTwoSpies ? 'disabled' : ''} class="btn-option py-3.5 text-lg ${s.spiesCount === 2 && canTwoSpies ? 'active' : ''}">2</button>
+            </div>
+          </div>
+
+          <!-- ПЕРЕКЛЮЧАТЕЛИ -->
+          <div class="card-panel p-4 flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div class="text-sm font-semibold">💡 Подсказка для шпиона</div>
+                <div class="text-xs text-gray-400">Шпион получит одну ассоциацию-подсказку</div>
+              </div>
+              <div id="toggle-hint" class="toggle-track ${s.spyHint && !s.spyUnaware ? 'on' : ''} ${s.spyUnaware ? 'disabled' : ''}">
+                <div class="toggle-thumb"></div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div class="text-sm font-semibold">🚫 Запретить «Я угадал»</div>
+                <div class="text-xs text-gray-400">Шпион не сможет угадывать — только голосование</div>
+              </div>
+              <div id="toggle-forbid" class="toggle-track ${s.forbidGuess && !s.spyUnaware ? 'on' : ''} ${s.spyUnaware ? 'disabled' : ''}">
+                <div class="toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-panel p-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div class="text-sm font-semibold">🎭 Шпион не знает что он шпион</div>
+                <div class="text-xs text-gray-400">Шпион получит похожую карту из той же категории и сам думает, что обычный игрок. Подсказка и «угадать» отключаются.</div>
+              </div>
+              <div id="toggle-unaware" class="toggle-track ${s.spyUnaware ? 'on' : ''}">
+                <div class="toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- СТАРТ -->
+          <button id="btn-start-game" class="btn-accent w-full py-4 text-lg mt-1 shadow-lg shadow-purple-700/30">
+            🎲 Начать игру
+          </button>
+        </div>
+      `;
+    }
+
+    function bindSettings() {
+      document.getElementById('btn-open-packs').onclick = () => {
+        state.screen = 'packs';
+        render();
+      };
+      document.querySelectorAll('[data-players]').forEach(btn => {
+        btn.onclick = () => {
+          state.settings.playersCount = Number(btn.dataset.players);
+          if (state.settings.playersCount < 4) state.settings.spiesCount = 1;
+          saveData();
+          render();
+        };
+      });
+      document.querySelectorAll('[data-disc]').forEach(btn => {
+        btn.onclick = () => {
+          state.settings.discussionMin = Number(btn.dataset.disc);
+          saveData();
+          render();
+        };
+      });
+      document.querySelectorAll('[data-turn]').forEach(btn => {
+        btn.onclick = () => {
+          state.settings.turnTimerSec = Number(btn.dataset.turn);
+          saveData();
+          render();
+        };
+      });
+      document.getElementById('rounds-dec').onclick = () => {
+        if (state.settings.roundsCount > 1) {
+          state.settings.roundsCount--;
+          saveData();
+          render();
+        }
+      };
+      document.getElementById('rounds-inc').onclick = () => {
+        if (state.settings.roundsCount < 10) {
+          state.settings.roundsCount++;
+          saveData();
+          render();
+        }
+      };
+      document.querySelectorAll('[data-spies]').forEach(btn => {
+        btn.onclick = () => {
+          if (btn.disabled) return;
+          state.settings.spiesCount = Number(btn.dataset.spies);
+          saveData();
+          render();
+        };
+      });
+      document.getElementById('toggle-hint').onclick = () => {
+        if (state.settings.spyUnaware) return;
+        state.settings.spyHint = !state.settings.spyHint;
+        saveData();
+        render();
+      };
+      document.getElementById('toggle-forbid').onclick = () => {
+        if (state.settings.spyUnaware) return;
+        state.settings.forbidGuess = !state.settings.forbidGuess;
+        saveData();
+        render();
+      };
+      document.getElementById('toggle-unaware').onclick = () => {
+        state.settings.spyUnaware = !state.settings.spyUnaware;
+        if (state.settings.spyUnaware) {
+          state.settings.spyHint = false;
+          state.settings.forbidGuess = false;
+        }
+        saveData();
+        render();
+      };
+      document.getElementById('btn-start-game').onclick = startNewGame;
+    }
+
+    // 2. ЭКРАН ВЫБОРА КАТЕГОРИЙ (ПАКОВ)
+    function renderPacks() {
+      return `
+        <div class="flex flex-col gap-3.5 fade-in pb-4">
+          <div class="flex items-center justify-between mb-2">
+            <button id="btn-back-settings" class="btn-option px-3.5 py-2 text-sm">← Назад</button>
+            <h2 class="text-lg font-extrabold">Выбор категории</h2>
+            <div class="w-16"></div>
+          </div>
+
+          <button id="btn-create-pack" class="btn-accent w-full py-3.5 text-base">
+            + Создать категорию
+          </button>
+
+          <div class="flex flex-col gap-2.5 mt-1">
+            ${state.packs.map(p => {
+              const selected = p.id === state.settings.packId;
+              return `
+                <div class="card-panel p-3.5 flex items-center justify-between gap-3 ${selected ? 'border-[#8b5cf6] bg-[#261a3f]' : ''}">
+                  <div class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer" data-select-pack="${p.id}">
+                    <img src="${p.cover}" class="w-14 h-14 rounded-xl object-cover border border-white/10 flex-shrink-0">
+                    <div class="min-w-0">
+                      <div class="font-bold text-base truncate flex items-center gap-2">
+                        ${escapeHtml(p.name)}
+                        ${selected ? '<span class="text-xs bg-[#8b5cf6] px-2 py-0.5 rounded-full">Выбран</span>' : ''}
+                      </div>
+                      <div class="text-xs text-gray-400">${p.cards.length} карточек ${p.isDefault ? '• Встроенный' : '• Свой'}</div>
+                    </div>
+                  </div>
+                  ${!p.isDefault ? `
+                    <div class="flex gap-1.5 flex-shrink-0">
+                      <button data-edit-pack="${p.id}" class="btn-option px-3 py-2 text-sm" title="Редактировать">✏️</button>
+                      <button data-del-pack="${p.id}" class="btn-option px-3 py-2 text-sm text-rose-300" title="Удалить">🗑</button>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function bindPacks() {
+      document.getElementById('btn-back-settings').onclick = () => {
+        state.screen = 'settings';
+        render();
+      };
+      document.getElementById('btn-create-pack').onclick = () => {
+        state.editingPack = {
+          id: 'custom_' + Date.now(),
+          name: '',
+          isDefault: false,
+          cover: makeEmojiCover('🎲', '#4c1d95', '#1e1b4b'),
+          cards: [
+            { word: '', hint: '', image: '' }
+          ]
+        };
+        state.screen = 'pack-editor';
+        render();
+      };
+      document.querySelectorAll('[data-select-pack]').forEach(el => {
+        el.onclick = () => {
+          state.settings.packId = el.dataset.selectPack;
+          saveData();
+          state.screen = 'settings';
+          render();
+        };
+      });
+      document.querySelectorAll('[data-edit-pack]').forEach(el => {
+        el.onclick = (e) => {
+          e.stopPropagation();
+          const p = state.packs.find(x => x.id === el.dataset.editPack);
+          if (p) {
+            state.editingPack = JSON.parse(JSON.stringify(p));
+            state.screen = 'pack-editor';
+            render();
+          }
+        };
+      });
+      document.querySelectorAll('[data-del-pack]').forEach(el => {
+        el.onclick = (e) => {
+          e.stopPropagation();
+          const id = el.dataset.delPack;
+          showModal('Удалить категорию?', 'Это действие нельзя отменить.', [
+            { label: 'Отмена', primary: false },
+            {
+              label: 'Удалить',
+              primary: true,
+              onClick: () => {
+                state.packs = state.packs.filter(x => x.id !== id);
+                if (state.settings.packId === id) {
+                  state.settings.packId = state.packs[0].id;
+                }
+                saveData();
+                render();
+              }
+            }
+          ]);
+        };
+      });
+    }
+
+    // РЕДАКТОР КАТЕГОРИИ
+    function renderPackEditor() {
+      const ep = state.editingPack;
+      return `
+        <div class="flex flex-col gap-3.5 fade-in pb-6">
+          <div class="flex items-center justify-between mb-1">
+            <button id="btn-cancel-edit" class="btn-option px-3.5 py-2 text-sm">← Отмена</button>
+            <h2 class="text-lg font-extrabold">Редактор пака</h2>
+            <div class="w-16"></div>
+          </div>
+
+          <!-- Название и обложка -->
+          <div class="card-panel p-4 flex flex-col gap-3">
+            <label class="text-xs font-bold uppercase tracking-wider text-purple-300/80">Название категории</label>
+            <input id="pack-name-input" type="text" value="${escapeHtml(ep.name)}" placeholder="Например: Супергерои"
+              class="w-full bg-[#130e1e] border border-white/10 rounded-xl px-3.5 py-3 text-white outline-none focus:border-[#8b5cf6]">
+
+            <div class="flex items-center gap-3 mt-1">
+              <img src="${ep.cover}" class="w-16 h-16 rounded-xl object-cover border border-white/10 flex-shrink-0">
+              <div class="flex flex-col gap-2 flex-1">
+                <label class="btn-option px-3 py-2 text-xs text-center cursor-pointer">
+                  📷 Загрузить обложку
+                  <input id="pack-cover-input" type="file" accept="image/*" class="hidden">
+                </label>
+                <div class="flex gap-1.5">
+                  ${['🎬','🍔','⚽','🐾','🌍','🎮'].map(em => `
+                    <button data-cover-emoji="${em}" class="btn-option flex-1 py-1 text-base">${em}</button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Карточки -->
+          <div class="flex items-center justify-between mt-1">
+            <div class="text-xs font-bold uppercase tracking-wider text-purple-300/80">Карточки (${ep.cards.length})</div>
+            <button id="btn-add-card" class="btn-option px-3 py-1.5 text-xs text-purple-200">+ Добавить карточку</button>
+          </div>
+
+          <div class="flex flex-col gap-3">
+            ${ep.cards.map((c, idx) => `
+              <div class="card-panel p-3.5 flex flex-col gap-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-gray-400">Карточка #${idx + 1}</span>
+                  ${ep.cards.length > 1 ? `<button data-remove-card="${idx}" class="text-xs text-rose-400 font-semibold">Удалить</button>` : ''}
+                </div>
+                <input data-card-word="${idx}" type="text" value="${escapeHtml(c.word)}" placeholder="Слово (обязательно)"
+                  class="w-full bg-[#130e1e] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-[#8b5cf6]">
+                <input data-card-hint="${idx}" type="text" value="${escapeHtml(c.hint)}" placeholder="Подсказка для шпиона (необязательно)"
+                  class="w-full bg-[#130e1e] border border-white/10 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-[#8b5cf6]">
+                <div class="flex items-center gap-3">
+                  ${c.image
+                    ? `<img src="${c.image}" class="w-14 h-14 rounded-xl object-cover border border-white/10 flex-shrink-0">`
+                    : `<div class="w-14 h-14 rounded-xl bg-white/5 border border-dashed border-white/20 flex items-center justify-center text-gray-500 text-xs flex-shrink-0">Нет фото</div>`
+                  }
+                  <label class="btn-option flex-1 py-2.5 px-3 text-xs text-center cursor-pointer">
+                    ${c.image ? '🔄 Заменить картинку' : '🖼 Загрузить картинку'}
+                    <input data-card-img="${idx}" type="file" accept="image/*" class="hidden">
+                  </label>
+                  ${c.image ? `<button data-clear-img="${idx}" class="btn-option px-3 py-2.5 text-xs text-rose-300">✕</button>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <button id="btn-save-pack" class="btn-accent w-full py-4 text-base mt-2">
+            💾 Сохранить категорию
+          </button>
+        </div>
+      `;
+    }
+
+    function bindPackEditor() {
+      const ep = state.editingPack;
+      document.getElementById('btn-cancel-edit').onclick = () => {
+        state.editingPack = null;
+        state.screen = 'packs';
+        render();
+      };
+      document.getElementById('pack-name-input').oninput = (e) => {
+        ep.name = e.target.value;
+      };
+      document.getElementById('pack-cover-input').onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          ep.cover = await compressImageFile(file, 400, 0.72);
+          render();
+        } catch (err) {
+          showModal('Ошибка', 'Не удалось обработать изображение.');
+        }
+      };
+      document.querySelectorAll('[data-cover-emoji]').forEach(btn => {
+        btn.onclick = () => {
+          ep.cover = makeEmojiCover(btn.dataset.coverEmoji, '#4c1d95', '#1e1b4b');
+          render();
+        };
+      });
+      document.getElementById('btn-add-card').onclick = () => {
+        ep.cards.push({ word: '', hint: '', image: '' });
+        render();
+      };
+      document.querySelectorAll('[data-remove-card]').forEach(btn => {
+        btn.onclick = () => {
+          ep.cards.splice(Number(btn.dataset.removeCard), 1);
+          render();
+        };
+      });
+      document.querySelectorAll('[data-card-word]').forEach(inp => {
+        inp.oninput = (e) => { ep.cards[Number(inp.dataset.cardWord)].word = e.target.value; };
+      });
+      document.querySelectorAll('[data-card-hint]').forEach(inp => {
+        inp.oninput = (e) => { ep.cards[Number(inp.dataset.cardHint)].hint = e.target.value; };
+      });
+      document.querySelectorAll('[data-card-img]').forEach(inp => {
+        inp.onchange = async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          try {
+            ep.cards[Number(inp.dataset.cardImg)].image = await compressImageFile(file, 560, 0.7);
+            render();
+          } catch (err) {
+            showModal('Ошибка', 'Не удалось загрузить картинку.');
+          }
+        };
+      });
+      document.querySelectorAll('[data-clear-img]').forEach(btn => {
+        btn.onclick = () => {
+          ep.cards[Number(btn.dataset.clearImg)].image = '';
+          render();
+        };
+      });
+      document.getElementById('btn-save-pack').onclick = () => {
+        const cleanName = ep.name.trim();
+        const validCards = ep.cards.filter(c => c.word.trim().length > 0).map(c => ({
+          word: c.word.trim(),
+          hint: (c.hint || '').trim(),
+          image: c.image || ''
+        }));
+        if (!cleanName) {
+          showModal('Нет названия', 'Введите название категории.');
+          return;
+        }
+        if (validCards.length < 1) {
+          showModal('Нет карточек', 'Добавьте хотя бы одну карточку со словом.');
+          return;
+        }
+        ep.name = cleanName;
+        ep.cards = validCards;
+
+        const existingIdx = state.packs.findIndex(p => p.id === ep.id);
+        if (existingIdx >= 0) {
+          state.packs[existingIdx] = ep;
+        } else {
+          state.packs.push(ep);
+        }
+        state.settings.packId = ep.id;
+        saveData();
+        state.editingPack = null;
+        state.screen = 'packs';
+        render();
+      };
+    }
+
+    // 3. ЭКРАН ПЕРЕДАЧИ ТЕЛЕФОНА
+    function renderHandoff() {
+      const g = state.game;
+      const p = g.players[g.currentPlayerIdx];
+      return `
+        <div class="flex flex-col flex-1 justify-between fade-in">
+          <div>
+            ${renderProgressBar(g.players.length, g.currentPlayerIdx)}
+            <div class="text-center mt-10">
+              <h1 class="text-3xl font-extrabold mb-2">Передай телефон</h1>
+              <div class="text-3xl font-extrabold text-[#a78bfa] mb-5">Игрок ${p.number}</div>
+              <p class="text-gray-300/80 text-base leading-relaxed px-4">
+                Игрок ${p.number}, возьми телефон и зажми карту — увидишь свою роль.
+              </p>
+            </div>
+          </div>
+
+          <button id="btn-open-card" class="btn-accent w-full py-4 text-lg shadow-lg shadow-purple-700/30">
+            📱 Открыть карту
+          </button>
+        </div>
+      `;
+    }
+
+    function bindHandoff() {
+      document.getElementById('btn-open-card').onclick = () => {
+        state.game.hasPeeked = false;
+        state.game.isPeeking = false;
+        state.screen = 'card';
+        render();
+      };
+    }
+
+    // 4. ЭКРАН ПРОСМОТРА КАРТЫ (УДЕРЖАНИЕ)
+    function renderCardScreen() {
+      const g = state.game;
+      const p = g.players[g.currentPlayerIdx];
+      const isLast = g.currentPlayerIdx === g.players.length - 1;
+
+      let cardInnerHtml = '';
+      if (!g.isPeeking) {
+        cardInnerHtml = `
+          <div class="spy-card-cover w-full max-w-[280px] aspect-[3/4] flex flex-col items-center justify-center p-6 text-center cursor-pointer">
+            <div class="text-7xl mb-4">🕵️</div>
+            <div class="text-2xl font-extrabold tracking-wide uppercase">КТО ШПИОН</div>
+          </div>
+        `;
+      } else {
+        // Определяем, что показать при удержании:
+        // Если режим "Шпион не знает", шпион получает другую карточку и НЕ видит, что он шпион
+        if (p.isSpy && !state.settings.spyUnaware) {
+          // ОБЫЧНЫЙ ШПИОН: НИКАКОЙ картинки слова и НИКАКОГО слова!
+          cardInnerHtml = `
+            <div class="spy-card-revealed-spy w-full max-w-[280px] aspect-[3/4] flex flex-col items-center justify-center p-6 text-center">
+              <div class="text-7xl mb-4">🕵️</div>
+              <div class="text-3xl font-extrabold text-rose-400 tracking-wide mb-3">ТЫ ШПИОН</div>
+              <div class="text-sm text-rose-100/80 leading-relaxed mb-4">
+                Не дай себя раскрыть! Попробуй вычислить слово.
+              </div>
+              ${state.settings.spyHint && g.mainCard.hint ? `
+                <div class="w-full bg-black/30 border border-rose-400/30 rounded-xl p-3 mt-1">
+                  <div class="text-[11px] uppercase tracking-wider text-rose-300 font-bold mb-1">💡 Подсказка</div>
+                  <div class="text-sm font-semibold text-white">${escapeHtml(g.mainCard.hint)}</div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        } else {
+          // ОБЫЧНЫЙ ИГРОК (или шпион в режиме "не знает"):
+          // Показываем картинку и слово БЕЗ надписи "МИРНЫЙ"
+          const cardToShow = (p.isSpy && state.settings.spyUnaware) ? g.spyCard : g.mainCard;
+          cardInnerHtml = `
+            <div class="spy-card-revealed-normal w-full max-w-[280px] aspect-[3/4] flex flex-col overflow-hidden">
+              <div class="flex-1 w-full bg-black/30 flex items-center justify-center overflow-hidden">
+                ${cardToShow.image
+                  ? `<img src="${cardToShow.image}" alt="${escapeHtml(cardToShow.word)}" class="w-full h-full object-cover pointer-events-none">`
+                  : `<div class="text-6xl">🃏</div>`
+                }
+              </div>
+              <div class="p-5 text-center bg-[#122a27]">
+                <div class="text-2xl font-extrabold text-white mb-1.5">${escapeHtml(cardToShow.word)}</div>
+                <div class="text-xs text-gray-300/80">Шпион её не знает!</div>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      return `
+        <div class="flex flex-col flex-1 justify-between fade-in">
+          <div>
+            ${renderProgressBar(g.players.length, g.currentPlayerIdx)}
+            <div class="text-center mb-5">
+              <h1 class="text-3xl font-extrabold mb-1.5">Игрок ${p.number}</h1>
+              <div id="card-subtitle" class="text-sm text-gray-300/80">
+                ${g.isPeeking ? '👀 Смотри!' : 'Зажми карту, чтобы посмотреть роль'}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-center justify-center my-auto">
+            <div id="hold-card-zone" class="w-full flex justify-center touch-none">
+              ${cardInnerHtml}
+            </div>
+            <div class="text-xs text-gray-400 mt-5 text-center">
+              Отпусти — и можно передавать дальше
+            </div>
+          </div>
+
+          <button id="btn-next-player" ${!g.hasPeeked ? 'disabled' : ''} class="btn-accent w-full py-4 text-base mt-6">
+            ${isLast ? '▶ Начать обсуждение' : '✅ Готово, передаю →'}
+          </button>
+        </div>
+      `;
+    }
+
+    function bindCardScreen() {
+      const zone = document.getElementById('hold-card-zone');
+      const setPeeking = (val) => {
+        if (!state.game || state.game.isPeeking === val) return;
+        state.game.isPeeking = val;
+        if (val) state.game.hasPeeked = true;
+        render();
+      };
+
+      zone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        setPeeking(true);
+      });
+      zone.addEventListener('pointerup', () => setPeeking(false));
+      zone.addEventListener('pointerleave', () => setPeeking(false));
+      zone.addEventListener('pointercancel', () => setPeeking(false));
+      zone.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      const nextBtn = document.getElementById('btn-next-player');
+      nextBtn.onclick = () => {
+        if (!state.game.hasPeeked) return;
+        if (state.game.currentPlayerIdx < state.game.players.length - 1) {
+          state.game.currentPlayerIdx++;
+          state.screen = 'handoff';
+          render();
+        } else {
+          state.screen = 'discussion';
+          render();
+          startDiscussionTimers();
+        }
+      };
+    }
+
+    // 5. ЭКРАН ОБСУЖДЕНИЯ
+    function renderDiscussion() {
+      const g = state.game;
+      const canGuess = !state.settings.forbidGuess && !state.settings.spyUnaware;
+
+      return `
+        <div class="flex flex-col flex-1 justify-between gap-4 fade-in">
+          <div class="flex flex-col gap-3.5">
+            <div class="text-center mt-2">
+              <div class="text-xs uppercase tracking-widest text-purple-300/70 font-bold mb-1">Обсуждение</div>
+              <h1 class="text-2xl font-extrabold">Найдите шпиона</h1>
+            </div>
+
+            <!-- Таймер обсуждения -->
+            <div class="card-panel p-5 text-center">
+              <div class="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-1">Осталось времени</div>
+              <div id="discussion-timer-display" class="text-5xl font-extrabold tracking-wider my-2 text-white">
+                ${g.discussionLeft === null ? '∞' : formatTime(g.discussionLeft)}
+              </div>
+              ${g.discussionLeft !== null ? `
+                <button id="btn-toggle-pause" class="btn-option px-5 py-2.5 text-sm mt-2">
+                  ${g.discussionPaused ? '▶ Продолжить' : '⏸ Пауза'}
+                </button>
+              ` : ''}
+            </div>
+
+            <!-- Круг ассоциаций и таймер хода -->
+            <div class="card-panel p-4 flex flex-col gap-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="text-xs text-gray-400 font-semibold uppercase">Круг ассоциаций</div>
+                  <div class="text-lg font-extrabold">${g.currentRound} из ${state.settings.roundsCount}</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-gray-400 font-semibold uppercase">Ход игрока</div>
+                  <div class="text-lg font-extrabold text-[#a78bfa]">Игрок ${g.currentTurnPlayer}</div>
+                </div>
+              </div>
+
+              ${g.turnLeft !== null ? `
+                <div class="flex items-center justify-between pt-3 border-t border-white/5">
+                  <div class="text-sm text-gray-300">Таймер хода:</div>
+                  <div id="turn-timer-display" class="text-2xl font-extrabold text-amber-300">${g.turnLeft}с</div>
+                </div>
+              ` : ''}
+
+              <button id="btn-next-turn" class="btn-option w-full py-3 text-sm">
+                → Следующий ход
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-2.5">
+            <button id="btn-open-voting" class="btn-accent w-full py-4 text-base">
+              🗳 Голосование
+            </button>
+            ${canGuess ? `
+              <button id="btn-spy-guess" class="btn-option w-full py-3.5 text-base border border-rose-500/40 text-rose-200">
+                🕵️ Я угадал (для шпиона)
+              </button>
+            ` : ''}
+            <button id="btn-back-to-settings" class="text-center text-sm text-gray-400 py-2">
+              ← Выйти в настройки
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindDiscussion() {
+      const pauseBtn = document.getElementById('btn-toggle-pause');
+      if (pauseBtn) {
+        pauseBtn.onclick = () => {
+          state.game.discussionPaused = !state.game.discussionPaused;
+          render();
+        };
+      }
+      document.getElementById('btn-next-turn').onclick = () => {
+        const g = state.game;
+        if (g.currentTurnPlayer < g.players.length) {
+          g.currentTurnPlayer++;
+        } else {
+          g.currentTurnPlayer = 1;
+          if (g.currentRound < state.settings.roundsCount) {
+            g.currentRound++;
+          }
+        }
+        if (state.settings.turnTimerSec > 0) {
+          g.turnLeft = state.settings.turnTimerSec;
+        }
+        render();
+      };
+      document.getElementById('btn-open-voting').onclick = () => {
+        clearTimers();
+        state.screen = 'voting';
+        render();
+      };
+      const guessBtn = document.getElementById('btn-spy-guess');
+      if (guessBtn) {
+        guessBtn.onclick = () => {
+          clearTimers();
+          state.game.revealReason = 'Шпион заявил, что угадал слово!';
+          state.screen = 'reveal';
+          render();
+        };
+      }
+      document.getElementById('btn-back-to-settings').onclick = () => {
+        clearTimers();
+        state.screen = 'settings';
+        render();
+      };
+    }
+
+    // 6. ГОЛОСОВАНИЕ
+    function renderVoting() {
+      const g = state.game;
+      return `
+        <div class="flex flex-col flex-1 justify-between gap-4 fade-in">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <button id="btn-return-disc" class="btn-option px-3.5 py-2 text-sm">← Назад</button>
+              <h2 class="text-lg font-extrabold">Голосование</h2>
+              <div class="w-16"></div>
+            </div>
+            <p class="text-sm text-gray-300 text-center mb-4">
+              Выберите игрока для исключения или сразу раскройте все роли.
+            </p>
+            <div class="grid grid-cols-2 gap-2.5">
+              ${g.players.map(p => `
+                <button data-vote-player="${p.number}" class="card-panel p-4 text-center active:scale-95 transition ${p.eliminated ? 'opacity-40' : ''}">
+                  <div class="text-2xl mb-1">${p.eliminated ? '❌' : '👤'}</div>
+                  <div class="font-bold">Игрок ${p.number}</div>
+                  ${p.eliminated ? '<div class="text-xs text-rose-300">Исключён</div>' : ''}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <button id="btn-reveal-all" class="btn-accent w-full py-4 text-base">
+            👀 Раскрыть роли
+          </button>
+        </div>
+      `;
+    }
+
+    function bindVoting() {
+      document.getElementById('btn-return-disc').onclick = () => {
+        state.screen = 'discussion';
+        render();
+        startDiscussionTimers();
+      };
+      document.querySelectorAll('[data-vote-player]').forEach(btn => {
+        btn.onclick = () => {
+          const num = Number(btn.dataset.votePlayer);
+          const p = state.game.players.find(x => x.number === num);
+          if (!p || p.eliminated) return;
+          p.eliminated = true;
+          if (p.isSpy) {
+            state.game.revealReason = `Игрок ${p.number} был шпионом!`;
+            state.screen = 'reveal';
+          } else {
+            showModal('Не шпион', `Игрок ${p.number} оказался обычным игроком. Продолжить голосование?`, [
+              { label: 'Раскрыть роли', primary: false, onClick: () => { state.screen = 'reveal'; render(); } },
+              { label: 'Продолжить', primary: true }
+            ]);
+          }
+          render();
+        };
+      });
+      document.getElementById('btn-reveal-all').onclick = () => {
+        state.game.revealReason = 'Итоги раунда';
+        state.screen = 'reveal';
+        render();
+      };
+    }
+
+    // 7. ЭКРАН РАСКРЫТИЯ
+    function renderReveal() {
+      const g = state.game;
+      const spies = g.players.filter(p => p.isSpy).map(p => `Игрок ${p.number}`).join(', ');
+      return `
+        <div class="flex flex-col flex-1 justify-between gap-4 fade-in">
+          <div class="flex flex-col gap-3.5">
+            <div class="text-center mt-2">
+              <div class="text-xs uppercase tracking-widest text-purple-300/70 font-bold mb-1">Раскрытие ролей</div>
+              <h1 class="text-2xl font-extrabold">${escapeHtml(g.revealReason || 'Конец игры')}</h1>
+            </div>
+
+            <div class="spy-card-revealed-spy p-4 text-center">
+              <div class="text-xs uppercase tracking-wider text-rose-200/80 font-bold mb-1">Шпион${g.players.filter(p=>p.isSpy).length > 1 ? 'ы' : ''}</div>
+              <div class="text-2xl font-extrabold text-rose-300">🕵️ ${spies}</div>
+            </div>
+
+            <div class="spy-card-revealed-normal overflow-hidden">
+              <div class="h-44 w-full bg-black/30 flex items-center justify-center overflow-hidden">
+                ${g.mainCard.image
+                  ? `<img src="${g.mainCard.image}" class="w-full h-full object-cover">`
+                  : `<div class="text-6xl">🃏</div>`
+                }
+              </div>
+              <div class="p-4 text-center">
+                <div class="text-xs uppercase tracking-wider text-emerald-300/80 font-bold mb-1">Загаданное слово</div>
+                <div class="text-2xl font-extrabold">${escapeHtml(g.mainCard.word)}</div>
+              </div>
+            </div>
+
+            ${state.settings.spyUnaware && g.spyCard ? `
+              <div class="card-panel p-3.5 text-center">
+                <div class="text-xs text-gray-400">Карточка шпиона была:</div>
+                <div class="text-base font-bold text-purple-200">${escapeHtml(g.spyCard.word)}</div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="flex flex-col gap-2.5">
+            <button id="btn-play-again" class="btn-accent w-full py-4 text-base">
+              ⚡ Играть снова
+            </button>
+            <button id="btn-new-settings" class="btn-option w-full py-3.5 text-base">
+              🔄 Новая игра (настройки)
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindReveal() {
+      document.getElementById('btn-play-again').onclick = startNewGame;
+      document.getElementById('btn-new-settings').onclick = () => {
+        clearTimers();
+        state.screen = 'settings';
+        render();
+      };
+    }
+
+    // ИНИЦИАЛИЗАЦИЯ
+    loadData();
+    render();
+  </script>
+</body>
+</html>
